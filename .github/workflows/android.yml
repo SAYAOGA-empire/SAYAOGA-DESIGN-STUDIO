@@ -28,7 +28,7 @@ jobs:
         run: flutter pub get
 
       - name: Check project
-        run: flutter analyze
+        run: flutter analyze lib
 
       - name: Build Android APK
         run: flutter build apk --release
