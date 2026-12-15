@@ -1,21 +1,21 @@
-
 import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:cross_file/cross_file.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
-import 'package:cross_file/cross_file.dart';
 
 void main() {
   runApp(const SayaogaApp());
 }
 
-const navy = Color(0xFF101B35);
-const gold = Color(0xFFD6B66D);
+const Color sayaogaNavy = Color(0xFF101B35);
+const Color sayaogaGold = Color(0xFFD6B66D);
+const Color sayaogaWhite = Color(0xFFF8F7F2);
 
 class SayaogaApp extends StatelessWidget {
   const SayaogaApp({super.key});
@@ -26,331 +26,249 @@ class SayaogaApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       title: 'SAYAOGA DESIGN STUDIO',
       theme: ThemeData(
-        brightness: Brightness.dark,
-        scaffoldBackgroundColor: const Color(0xFF0A1020),
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: gold,
-          brightness: Brightness.dark,
-        ),
         useMaterial3: true,
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: sayaogaNavy,
+          primary: sayaogaNavy,
+          secondary: sayaogaGold,
+          surface: sayaogaWhite,
+        ),
+        scaffoldBackgroundColor: const Color(0xFFF2F3F7),
+        appBarTheme: const AppBarTheme(
+          backgroundColor: sayaogaNavy,
+          foregroundColor: Colors.white,
+          centerTitle: false,
+        ),
       ),
-      home: const EditorPage(),
+      home: const StudioHomePage(),
     );
   }
 }
 
-enum LayerKind { text, rectangle, circle, image }
+enum DesignShape { none, circle, rectangle }
 
-class DesignLayer {
-  DesignLayer({
-    required this.kind,
-    this.text = '',
-    this.color = Colors.white,
-    this.x = 0.5,
-    this.y = 0.5,
-    this.fontSize = 30,
-    this.imageBytes,
-  });
-
-  final LayerKind kind;
-  String text;
-  Color color;
-  double x;
-  double y;
-  double fontSize;
-  Uint8List? imageBytes;
-}
-
-class EditorPage extends StatefulWidget {
-  const EditorPage({super.key});
+class StudioHomePage extends StatefulWidget {
+  const StudioHomePage({super.key});
 
   @override
-  State<EditorPage> createState() => _EditorPageState();
+  State<StudioHomePage> createState() => _StudioHomePageState();
 }
 
-class _EditorPageState extends State<EditorPage> {
-  final GlobalKey canvasKey = GlobalKey();
-  final ImagePicker picker = ImagePicker();
+class _StudioHomePageState extends State<StudioHomePage> {
+  final GlobalKey _posterKey = GlobalKey();
+  final ImagePicker _imagePicker = ImagePicker();
 
-  final List<DesignLayer> layers = [];
+  String _title = 'VOTRE GRAND TITRE';
+  String _subtitle = 'Ajoutez ici votre message';
+  Color _backgroundColor = sayaogaNavy;
+  Color _textColor = Colors.white;
+  Color _shapeColor = sayaogaGold;
+  DesignShape _shape = DesignShape.circle;
+  File? _backgroundImage;
+  bool _isExporting = false;
 
-  Color background = const Color(0xFF172747);
-  int? selected;
+  static const List<Color> _palette = <Color>[
+    Color(0xFF101B35),
+    Color(0xFFD6B66D),
+    Colors.white,
+    Colors.black,
+    Color(0xFFB3261E),
+    Color(0xFF176B50),
+    Color(0xFF2457A6),
+    Color(0xFF6B3FA0),
+    Color(0xFFE8A23A),
+    Color(0xFF777777),
+  ];
 
-  Future<void> addText() async {
-    final controller = TextEditingController();
+  Future<void> _editText({required bool editTitle}) async {
+    final controller = TextEditingController(
+      text: editTitle ? _title : _subtitle,
+    );
 
-    final value = await showDialog<String>(
+    final result = await showDialog<String>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Ajouter un texte'),
+      builder: (dialogContext) => AlertDialog(
+        title: Text(editTitle ? 'Modifier le titre' : 'Modifier le message'),
         content: TextField(
           controller: controller,
           autofocus: true,
+          maxLines: editTitle ? 2 : 4,
           decoration: const InputDecoration(
-            hintText: 'Votre texte ici',
+            hintText: 'Saisissez votre texte',
+            border: OutlineInputBorder(),
           ),
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Annuler'),
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('ANNULER'),
           ),
           FilledButton(
-            onPressed: () => Navigator.pop(
-              context,
-              controller.text.trim(),
-            ),
-            child: const Text('Ajouter'),
+            onPressed: () => Navigator.pop(dialogContext, controller.text.trim()),
+            child: const Text('VALIDER'),
           ),
         ],
       ),
     );
 
-    if (value != null && value.isNotEmpty) {
+    if (result != null && mounted) {
       setState(() {
-        layers.add(
-          DesignLayer(
-            kind: LayerKind.text,
-            text: value,
-          ),
-        );
-        selected = layers.length - 1;
+        if (editTitle) {
+          _title = result.isEmpty ? 'VOTRE GRAND TITRE' : result;
+        } else {
+          _subtitle = result.isEmpty ? 'Ajoutez ici votre message' : result;
+        }
       });
     }
+    controller.dispose();
   }
 
-  Future<void> addImage() async {
-    final file = await picker.pickImage(
-      source: ImageSource.gallery,
-      imageQuality: 90,
-    );
-
-    if (file == null) return;
-
-    final bytes = await file.readAsBytes();
-
-    setState(() {
-      layers.add(
-        DesignLayer(
-          kind: LayerKind.image,
-          imageBytes: bytes,
-        ),
-      );
-      selected = layers.length - 1;
-    });
-  }
-
-  void addShape(LayerKind kind) {
-    setState(() {
-      layers.add(
-        DesignLayer(
-          kind: kind,
-          color: gold,
-        ),
-      );
-      selected = layers.length - 1;
-    });
-  }
-
-  Future<void> changeBackground() async {
-    const colors = [
-      Color(0xFF172747),
-      Color(0xFF101010),
-      Color(0xFF6B2337),
-      Color(0xFF174C43),
-      Colors.white,
-      Color(0xFFFFD166),
-    ];
-
-    final result = await showModalBottomSheet<Color>(
-      context: context,
-      builder: (context) => Padding(
-        padding: const EdgeInsets.all(20),
-        child: Wrap(
-          spacing: 15,
-          runSpacing: 15,
-          children: colors.map((color) {
-            return InkWell(
-              onTap: () => Navigator.pop(context, color),
-              child: CircleAvatar(
-                radius: 25,
-                backgroundColor: color,
-              ),
-            );
-          }).toList(),
-        ),
-      ),
-    );
-
-    if (result != null) {
-      setState(() => background = result);
-    }
-  }
-
-  void deleteSelected() {
-    if (selected == null) return;
-
-    setState(() {
-      layers.removeAt(selected!);
-      selected = null;
-    });
-  }
-
-  Future<void> exportPNG() async {
+  Future<void> _pickBackgroundImage() async {
     try {
-      final boundary = canvasKey.currentContext!
-          .findRenderObject() as RenderRepaintBoundary;
-
-      final ui.Image image = await boundary.toImage(
-        pixelRatio: 3,
+      final XFile? selected = await _imagePicker.pickImage(
+        source: ImageSource.gallery,
+        imageQuality: 90,
       );
-
-      final data = await image.toByteData(
-        format: ui.ImageByteFormat.png,
-      );
-
-      if (data == null) return;
-
-      final bytes = data.buffer.asUint8List();
-
-      final directory = await getApplicationDocumentsDirectory();
-
-      final file = File(
-        '${directory.path}/sayaoga_design.png',
-      );
-
-      await file.writeAsBytes(bytes);
-
-      if (!mounted) return;
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Création exportée en PNG !'),
-        ),
-      );
-
-      await Share.shareXFiles([
-        XFile(file.path),
-      ]);
+      if (selected != null && mounted) {
+        setState(() => _backgroundImage = File(selected.path));
+      }
     } catch (error) {
-      if (!mounted) return;
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Erreur : $error'),
-        ),
-      );
+      _showMessage('Impossible d’ouvrir la galerie : $error');
     }
   }
 
-  Widget buildLayer(
-    DesignLayer layer,
-    int index,
-    double width,
-    double height,
-  ) {
-    Widget child;
-
-    switch (layer.kind) {
-      case LayerKind.text:
-        child = Text(
-          layer.text,
-          textAlign: TextAlign.center,
-          style: TextStyle(
-            color: layer.color,
-            fontSize: layer.fontSize,
-            fontWeight: FontWeight.bold,
-          ),
-        );
-        break;
-
-      case LayerKind.rectangle:
-        child = Container(
-          width: 110,
-          height: 70,
-          decoration: BoxDecoration(
-            color: layer.color,
-            borderRadius: BorderRadius.circular(8),
-          ),
-        );
-        break;
-
-      case LayerKind.circle:
-        child = Container(
-          width: 85,
-          height: 85,
-          decoration: BoxDecoration(
-            color: layer.color,
-            shape: BoxShape.circle,
-          ),
-        );
-        break;
-
-      case LayerKind.image:
-        child = layer.imageBytes == null
-            ? const Icon(Icons.image)
-            : Image.memory(
-                layer.imageBytes!,
-                width: 150,
-                height: 150,
-                fit: BoxFit.contain,
-              );
-        break;
-    }
-
-    return Positioned(
-      left: layer.x * width - 65,
-      top: layer.y * height - 40,
-      child: GestureDetector(
-        onTap: () {
-          setState(() => selected = index);
-        },
-        onPanUpdate: (details) {
-          setState(() {
-            layer.x = (layer.x +
-                    details.delta.dx / width)
-                .clamp(0.05, 0.95);
-
-            layer.y = (layer.y +
-                    details.delta.dy / height)
-                .clamp(0.05, 0.95);
-
-            selected = index;
-          });
-        },
-        child: Container(
-          padding: const EdgeInsets.all(5),
-          decoration: selected == index
-              ? BoxDecoration(
-                  border: Border.all(
-                    color: gold,
-                    width: 1.5,
+  void _chooseColor({
+    required String title,
+    required Color current,
+    required ValueChanged<Color> onSelected,
+  }) {
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheetContext) => Padding(
+        padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(title, style: Theme.of(context).textTheme.titleLarge),
+            const SizedBox(height: 18),
+            Wrap(
+              spacing: 14,
+              runSpacing: 14,
+              children: _palette.map((color) {
+                final selected = color.value == current.value;
+                return InkWell(
+                  onTap: () {
+                    onSelected(color);
+                    Navigator.pop(sheetContext);
+                  },
+                  borderRadius: BorderRadius.circular(30),
+                  child: Container(
+                    width: 43,
+                    height: 43,
+                    decoration: BoxDecoration(
+                      color: color,
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: selected ? sayaogaGold : Colors.black26,
+                        width: selected ? 4 : 1,
+                      ),
+                    ),
+                    child: selected
+                        ? Icon(
+                            Icons.check,
+                            color: color.computeLuminance() > 0.5
+                                ? Colors.black
+                                : Colors.white,
+                          )
+                        : null,
                   ),
-                )
-              : null,
-          child: child,
+                );
+              }).toList(),
+            ),
+          ],
         ),
       ),
     );
   }
 
-  Widget tool(
-    IconData icon,
-    String label,
-    VoidCallback action,
-  ) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 4),
+  Future<void> _exportAndShare() async {
+    if (_isExporting) return;
+
+    setState(() => _isExporting = true);
+    try {
+      await WidgetsBinding.instance.endOfFrame;
+      final renderObject =
+          _posterKey.currentContext?.findRenderObject();
+
+      if (renderObject is! RenderRepaintBoundary) {
+        throw Exception('La zone de création est introuvable.');
+      }
+
+      final ui.Image image = await renderObject.toImage(pixelRatio: 3);
+      final ByteData? byteData =
+          await image.toByteData(format: ui.ImageByteFormat.png);
+      image.dispose();
+
+      if (byteData == null) {
+        throw Exception('La conversion PNG a échoué.');
+      }
+
+      final Uint8List pngBytes = byteData.buffer.asUint8List();
+      final Directory directory = await getTemporaryDirectory();
+      final String filePath =
+          '${directory.path}/sayaoga_design_${DateTime.now().millisecondsSinceEpoch}.png';
+      final File file = File(filePath);
+      await file.writeAsBytes(pngBytes, flush: true);
+
+      await SharePlus.instance.share(
+        ShareParams(
+          text: 'Création réalisée avec SAYAOGA DESIGN STUDIO.',
+          files: <XFile>[XFile(file.path, mimeType: 'image/png')],
+        ),
+      );
+    } catch (error) {
+      _showMessage('Échec de l’exportation : $error');
+    } finally {
+      if (mounted) setState(() => _isExporting = false);
+    }
+  }
+
+  void _showMessage(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  Widget _toolButton({
+    required IconData icon,
+    required String label,
+    required VoidCallback onPressed,
+  }) {
+    return SizedBox(
+      width: 92,
       child: OutlinedButton(
-        onPressed: action,
+        onPressed: onPressed,
+        style: OutlinedButton.styleFrom(
+          padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 6),
+          foregroundColor: sayaogaNavy,
+          side: const BorderSide(color: Color(0xFFD8DCE5)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
+        ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, color: gold),
+            Icon(icon, size: 21),
+            const SizedBox(height: 5),
             Text(
               label,
-              style: const TextStyle(fontSize: 10),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 11),
             ),
           ],
         ),
@@ -358,98 +276,132 @@ class _EditorPageState extends State<EditorPage> {
     );
   }
 
-  Widget toolbar() {
-    return Container(
-      color: navy,
-      padding: const EdgeInsets.all(8),
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: Row(
-          children: [
-            tool(Icons.text_fields, 'Texte', addText),
-            tool(
-              Icons.crop_square,
-              'Rectangle',
-              () => addShape(LayerKind.rectangle),
-            ),
-            tool(
-              Icons.circle_outlined,
-              'Cercle',
-              () => addShape(LayerKind.circle),
-            ),
-            tool(
-              Icons.photo_library,
-              'Photo',
-              addImage,
-            ),
-            tool(
-              Icons.palette,
-              'Fond',
-              changeBackground,
-            ),
-            tool(
-              Icons.delete,
-              'Supprimer',
-              deleteSelected,
-            ),
-            tool(
-              Icons.download,
-              'Exporter',
-              exportPNG,
-            ),
-          ],
+  Widget _sectionTitle(String title) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 9),
+      child: Text(
+        title,
+        style: const TextStyle(
+          color: sayaogaNavy,
+          fontSize: 14,
+          fontWeight: FontWeight.w700,
         ),
       ),
     );
   }
 
-  Widget layerControls() {
-    if (selected == null ||
-        selected! >= layers.length) {
-      return const SizedBox.shrink();
-    }
-
-    final layer = layers[selected!];
-
-    return Container(
-      color: navy,
-      padding: const EdgeInsets.all(10),
-      child: Row(
-        children: [
-          const Text('Taille'),
-          Expanded(
-            child: Slider(
-              min: 12,
-              max: 64,
-              value: layer.fontSize.clamp(12, 64),
-              onChanged: layer.kind == LayerKind.text
-                  ? (value) {
-                      setState(() {
-                        layer.fontSize = value;
-                      });
-                    }
-                  : null,
-            ),
+  Widget _buildPoster() {
+    return RepaintBoundary(
+      key: _posterKey,
+      child: AspectRatio(
+        aspectRatio: 4 / 5,
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(5),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              Container(color: _backgroundColor),
+              if (_backgroundImage != null)
+                Image.file(
+                  _backgroundImage!,
+                  fit: BoxFit.cover,
+                  errorBuilder: (context, error, stackTrace) =>
+                      ColoredBox(color: _backgroundColor),
+                ),
+              if (_backgroundImage != null)
+                Container(color: Colors.black.withOpacity(0.34)),
+              if (_shape == DesignShape.circle)
+                Align(
+                  alignment: const Alignment(0.82, -0.78),
+                  child: Container(
+                    width: 145,
+                    height: 145,
+                    decoration: BoxDecoration(
+                      color: _shapeColor.withOpacity(0.22),
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: _shapeColor.withOpacity(0.85),
+                        width: 3,
+                      ),
+                    ),
+                  ),
+                ),
+              if (_shape == DesignShape.rectangle)
+                Align(
+                  alignment: const Alignment(0, -0.78),
+                  child: Container(
+                    width: 150,
+                    height: 9,
+                    decoration: BoxDecoration(
+                      color: _shapeColor,
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                  ),
+                ),
+              Padding(
+                padding: const EdgeInsets.all(25),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    const Spacer(),
+                    Text(
+                      _title,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: _textColor,
+                        fontSize: 29,
+                        height: 1.15,
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: 1.1,
+                        shadows: [
+                          Shadow(
+                            color: Colors.black.withOpacity(0.25),
+                            blurRadius: 8,
+                            offset: const Offset(1, 2),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 18),
+                    Container(
+                      width: 62,
+                      height: 3,
+                      color: _shapeColor,
+                    ),
+                    const SizedBox(height: 18),
+                    Text(
+                      _subtitle,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: _textColor,
+                        fontSize: 16,
+                        height: 1.4,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                    const Spacer(),
+                    Text(
+                      'SAYAOGA DESIGN STUDIO',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: _textColor.withOpacity(0.82),
+                        fontSize: 10,
+                        letterSpacing: 2,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 5),
+                    Container(
+                      width: 35,
+                      height: 2,
+                      color: _shapeColor,
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
-          IconButton(
-            onPressed: () {
-              setState(() {
-                layer.color = gold;
-              });
-            },
-            icon: const Icon(
-              Icons.format_color_fill,
-              color: gold,
-            ),
-          ),
-          IconButton(
-            onPressed: deleteSelected,
-            icon: const Icon(
-              Icons.delete,
-              color: Colors.red,
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }
@@ -458,392 +410,179 @@ class _EditorPageState extends State<EditorPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        backgroundColor: navy,
         title: const Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
               'SAYAOGA DESIGN STUDIO',
-              style: TextStyle(
-                fontSize: 15,
-                fontWeight: FontWeight.bold,
-              ),
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
             ),
             Text(
-              'EDITOR • VERSION 1.0',
-              style: TextStyle(
-                fontSize: 10,
-                color: gold,
-              ),
+              'ÉDITEUR GRAPHIQUE • VERSION 1.0',
+              style: TextStyle(fontSize: 9, letterSpacing: 1.1),
             ),
           ],
         ),
+        actions: [
+          IconButton(
+            tooltip: 'Réinitialiser le modèle',
+            onPressed: () {
+              setState(() {
+                _title = 'VOTRE GRAND TITRE';
+                _subtitle = 'Ajoutez ici votre message';
+                _backgroundColor = sayaogaNavy;
+                _textColor = Colors.white;
+                _shapeColor = sayaogaGold;
+                _shape = DesignShape.circle;
+                _backgroundImage = null;
+              });
+            },
+            icon: const Icon(Icons.refresh),
+          ),
+        ],
       ),
       body: SafeArea(
         child: Column(
           children: [
             Expanded(
-              child: Center(
-                child: AspectRatio(
-                  aspectRatio: 4 / 5,
-                  child: RepaintBoundary(
-                    key: canvasKey,
-                    child: LayoutBuilder(
-                      builder: (context, constraints) {
-                        return Container(
-                          color: background,
-                          child: Stack(
-                            fit: StackFit.expand,
-                            children: [
-                              for (int i = 0;
-                                  i < layers.length;
-                                  i++)
-                                buildLayer(
-                                  layers[i],
-                                  i,
-                                  constraints.maxWidth,
-                                  constraints.maxHeight,
-                                ),
-                              if (layers.isEmpty)
-                                const Center(
-                                  child: Text(
-                                    'SAYAOGA DESIGN STUDIO\n'
-                                    'VOTRE CRÉATION COMMENCE ICI',
-                                    textAlign: TextAlign.center,
-                                    style: TextStyle(
-                                      color: Colors.white70,
-                                      letterSpacing: 2,
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  ),
-                                ),
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        const Expanded(
+                          child: Text(
+                            'Votre création',
+                            style: TextStyle(
+                              color: sayaogaNavy,
+                              fontSize: 18,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                        Text(
+                          'Format portrait 4:5',
+                          style: TextStyle(
+                            color: Colors.blueGrey.shade600,
+                            fontSize: 11,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 420),
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.black.withOpacity(0.16),
+                                blurRadius: 18,
+                                offset: const Offset(0, 8),
+                              ),
                             ],
                           ),
-                        );
-                      },
+                          child: _buildPoster(),
+                        ),
+                      ),
                     ),
-                  ),
-                ),
-              ),
-            ),
-            toolbar(),
-            layerControls(),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-
-
-import 'dart:typed_data';
-import 'dart:ui' as ui;
-
-import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
-import 'package:image_picker/image_picker.dart';
-import 'package:path_provider/path_provider.dart';
-import 'package:share_plus/share_plus.dart';
-
-void main() {
-  runApp(const SayaogaApp());
-}
-
-const navy = Color(0xFF101B35);
-const gold = Color(0xFFD6B66D
-  const SayaogaApp({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return MaterialApp(
-      debugShowCheckedModeBanner: false,
-      title: 'SAYAOGA DESIGN STUDIO',
-      theme: ThemeData(
-        brightness: Brightness.dark,
-        scaffoldBackgroundColor: const Color(0xFF0A1020),
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: gold,
-          brightness: Brightness.dark,
-        ),
-        useMaterial3: true,
-      ),
-      home: const EditorPage(),
-    );
-  }
-}
-
-enum LayerKind { text, rectangle, circle, image }
-
-class DesignLayer {
-  DesignLayer({
-    required this.kind,
-    this.text = '',
-    this.color = Colors.white,
-    this.x = 0.5,
-    this.y = 0.5,
-    this.fontSize = 30,
-    this.imageBytes,
-  });
-
-  final LayerKind kind;
-  String text;
-  Color color;
-  double x;
-  double y;
-  double fontSize;
-  Uint8List? imageBytes;
-}
-
-class EditorPage extends StatefulWidget {
-  
-
-  @override
-  State<EditorPage> createState() => _EditorPageState();
-}
-
-class _EditorPageState extends State<EditorPage> {
-  final GlobalKey canvasKey = GlobalKey();
-  final ImagePicker picker = ImagePicker();
-
-  final List<DesignLayer> layers = [];
-
-  Color background = const Color(0xFF172747);
-  int? selected;
-
-  Future<void> addText() async {
-    final controller = TextEditingController();
-
-    final value = await showDialog<String>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Ajouter un texte'),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          decoration: const InputDecoration(
-            hintText: 'Votre texte ici',
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Annuler'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(
-              context,
-              controller.text.trim(),
-            ),
-            child: const Text('Ajouter'),
-          ),
-        ],
-      ),
-    );
-
-    if (value != null && value.isNotEmpty) {
-      setState(() {
-        layers.add(
-          DesignLayer(
-            kind: LayerKind.text,
-            text: value,
-          ),
-        );
-        selected = layers.length - 1;
-      });
-    }
-  }
-
-  Future<void> addImage() async {
-    final file = await picker.pickImage(
-      source: ImageSource.gallery,
-      imageQuality: 90,
-    );
-
-    if (file == null) return;
-
-    final bytes = await file.readAsBytes();
-
-    setState(() {
-      layers.add(
-        DesignLayer(
-          kind: LayerKind.image,
-          imageBytes: bytes,
-        ),
-      );
-      selected = layers.length - 1;
-    });
-  }
-
-  void addShape(LayerKind kind) {
-    setState(() {
-      layers.add(
-        DesignLayer(
-          kind: kind,
-          color: gold,
-        ),
-      );
-      selected = layers.length - 1;
-    });
-  }
-
-  Future<void> changeBackground() async {
-    const colors = [
-      Color(0xFF172747),
-      Color(0xFF101010),
-      Color(0xFF6B2337),
-      Color(0xFF174C43),
-      Colors.white,
-      Color(0xFFFFD166),
-    ];
-
-    final result = await showModalBottomSheet<Color>(
-      context: context,
-      builder: (context) => Padding(
-        padding: const EdgeInsets.all(20),
-        child: Wrap(
-          spacing: 15,
-          runSpacing: 15,
-          children: colors.map((color) {
-            return InkWell(
-              onTap: () => Navigator.pop(context, color),
-              child: CircleAvatar(
-                radius: 25,
-                backgroundColor: color,
-              ),
-            );
-          }).toList(),
-        ),
-      ),
-    );
-
-    if (result != null) {
-      setState(() => background = result);
-    }
-  }
-
-  void deleteSelected() {
-    if (selected == null) return;
-
-    setState(() {
-      layers.removeAt(selected!);
-      selected = null;
-    });
-  }
-
-  Future<void> exportPNG() async {
-    try {
-      final boundary = canvasKey.currentContext!
-          .findRenderObject() as RenderRepaintBoundary;
-
-      final ui.Image image = await boundary.toImage(
-        pixelRatio: 3,
-      );
-
-      final data = await image.toByteData(
-        format: ui.ImageByteFormat.png,
-      );
-
-      if (data == null) return;
-
-      final bytes = data.buffer.asUint8List();
-
-      final directory = await getApplicationDocumentsDirectory();
-
-      final file = File(
-        '${directory.path}/sayaoga_design.png',
-      );
-
-      await file.writeAsBytes(bytes);
-
-      if (!mounted) return;
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Création exportée en PNG !'),
-        ),
-      );
-
-      await Share.shareXFiles([
-        XFile(file.path),
-      ]);
-    } catch (error) {
-      if (!mounted) return;
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Erreur : $error'),
-        ),
-      );
-    }
-  }
-
-  Widget buildLayer(
-    DesignLayer layer,
-    int index,
-    double width,
-    double height,
-  ) {
-    Widget child;
-
-    switch (layer.kind) {
-      case LayerKind.text:
-        child = Text(
-          layer.text,
-          textAlign: TextAlign.center,
-          style: TextStyle(
-            color: layer.color,
-            fontSize: layer.fontSize,
-            fontWeight: FontWeight.bold,
-          ),
-        );
-        break;
-
-      case LayerKind.rectangle:
-        child = Container(
-          width: 110,
-          height: 70,
-          decoration: BoxDecoration(
-            color: layer.color,
-            borderRadius: BorderRadius.circular(8),
-          ),
-        );
-        break;
-
-      case LayerKind.circle:
-        child = Container(
-          width: 85,
-          height: 85,
-          decoration: BoxDecoration(
-            color: layer.color,
-            shape: BoxShape.circle,
-          ),
-        );
-        break;
-
-      case LayerKind.image:
-        child = layer.imageBytes == null
-            ? const Icon(Icons.image)
-            : Image.memory(
-                layer.imageBytes!,
-                width: 150,
-                height: 150,
-                fit: BoxFit.contain,
-              );
-        break;
-    }
-
-    return Positioned(
-      left: layer.x * width - 65,
-      top: layer.y * height - 40,
-      child: GestureDetector(
-        onTap: () {
-          setState(() => selected = index);
-        },
-        onPanUpdate: (details) {
-          setState(() {
-            layer.x = (layer.x +
-                    details.delta.dx / width)
-                .clamp(0.05, 0.95);
-
-        
+                    const SizedBox(height: 20),
+                    _sectionTitle('ÉDITION DU TEXTE'),
+                    Wrap(
+                      spacing: 9,
+                      runSpacing: 9,
+                      children: [
+                        _toolButton(
+                          icon: Icons.title,
+                          label: 'Titre',
+                          onPressed: () => _editText(editTitle: true),
+                        ),
+                        _toolButton(
+                          icon: Icons.text_fields,
+                          label: 'Message',
+                          onPressed: () => _editText(editTitle: false),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 18),
+                    _sectionTitle('COULEURS'),
+                    Wrap(
+                      spacing: 9,
+                      runSpacing: 9,
+                      children: [
+                        _toolButton(
+                          icon: Icons.format_color_fill,
+                          label: 'Fond',
+                          onPressed: () => _chooseColor(
+                            title: 'Couleur du fond',
+                            current: _backgroundColor,
+                            onSelected: (color) => setState(() {
+                              _backgroundColor = color;
+                              _backgroundImage = null;
+                            }),
+                          ),
+                        ),
+                        _toolButton(
+                          icon: Icons.format_color_text,
+                          label: 'Texte',
+                          onPressed: () => _chooseColor(
+                            title: 'Couleur du texte',
+                            current: _textColor,
+                            onSelected: (color) =>
+                                setState(() => _textColor = color),
+                          ),
+                        ),
+                        _toolButton(
+                          icon: Icons.palette_outlined,
+                          label: 'Forme',
+                          onPressed: () => _chooseColor(
+                            title: 'Couleur de la forme',
+                            current: _shapeColor,
+                            onSelected: (color) =>
+                                setState(() => _shapeColor = color),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 18),
+                    _sectionTitle('FORMES ET IMAGES'),
+                    Wrap(
+                      spacing: 9,
+                      runSpacing: 9,
+                      children: [
+                        _toolButton(
+                          icon: Icons.circle_outlined,
+                          label: 'Cercle',
+                          onPressed: () =>
+                              setState(() => _shape = DesignShape.circle),
+                        ),
+                        _toolButton(
+                          icon: Icons.rectangle_outlined,
+                          label: 'Rectangle',
+                          onPressed: () =>
+                              setState(() => _shape = DesignShape.rectangle),
+                        ),
+                        _toolButton(
+                          icon: Icons.block,
+                          label: 'Sans forme',
+                          onPressed: () =>
+                              setState(() => _shape = DesignShape.none),
+                        ),
+                        _toolButton(
+                          icon: Icons.add_photo_alternate_outlined,
+                          label: 'Galerie',
+                          onPressed: _pickBackgroundImage,
+                        ),
+                      ],
+                    ),
+                    if (_backgroundImage != null) ...[
+                      const SizedBox(height: 8),
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: TextButton.icon(
+                          onPressed: () =>
+                              setState(() => _backgroundImage = null),
+                          icon: const Icon(Icons.delete_outline),
