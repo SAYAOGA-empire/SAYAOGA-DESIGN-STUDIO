@@ -551,9 +551,7 @@ void main() {
 }
 
 const navy = Color(0xFF101B35);
-const gold = Color(0xFFD6B66D);
-
-class SayaogaApp extends StatelessWidget {
+const gold = Color(0xFFD6B66D
   const SayaogaApp({super.key});
 
   @override
@@ -598,7 +596,7 @@ class DesignLayer {
 }
 
 class EditorPage extends StatefulWidget {
-  const EditorPage({super.key});
+  
 
   @override
   State<EditorPage> createState() => _EditorPageState();
