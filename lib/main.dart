@@ -1076,12 +1076,7 @@ class _EditorPageState extends State<EditorPage> {
 
 
 
-void main() {
-  runApp(const SayoagaApp());
-}
 
-const navy = Color(0xFF101B35);
-const gold = Color(0xFFD6B66D);
 
 class SayoagaApp extends StatelessWidget {
   const SayoagaApp({super.key});
