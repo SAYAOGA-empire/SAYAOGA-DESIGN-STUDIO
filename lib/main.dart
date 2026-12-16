@@ -578,11 +578,19 @@ class _StudioHomePageState extends State<StudioHomePage> {
                         ),
                       ],
                     ),
-                    if (_backgroundImage != null) ...[
-                      const SizedBox(height: 8),
-                      Align(
-                        alignment: Alignment.centerLeft,
-                        child: TextButton.icon(
-                          onPressed: () =>
-                              setState(() => _backgroundImage = null),
-                          icon: const Icon(Icons.delete_outline),
+                    
+                          if (_backgroundImage != null) ...[
+  const SizedBox(height: 8),
+  Align(
+    alignment: Alignment.centerLeft,
+    child: TextButton.icon(
+      onPressed: () {
+        setState(() {
+          _backgroundImage = null;
+        });
+      },
+      icon: const Icon(Icons.delete_outline),
+      label: const Text('Retirer la photo'),
+    ),
+  ),
+],
